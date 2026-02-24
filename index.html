@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+
+<title>Rich Text → Markdown (Universal Table Fix)</title>
+
+<script src="https://unpkg.com/turndown/dist/turndown.js"></script>
+
+<style>
+
+/* =============================
+   THEME VARIABLES
+============================= */
+
+:root{
+  --bg:#0f1724;
+  --surface:linear-gradient(180deg,#0b1220,#07101a);
+  --muted:#94a3b8;
+  --card-bg:linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,.01));
+  --editor-bg:linear-gradient(180deg,rgba(255,255,255,.01),transparent);
+  --preview-bg:linear-gradient(180deg,rgba(2,6,23,.6),rgba(2,6,23,.5));
+  --accent:#7c3aed;
+  --accent-2:#06b6d4;
+  --text:#e6eef6;
+  --muted-2:#9aa8bd;
+  --radius:12px;
+  --shadow:0 8px 30px rgba(2,6,23,.6);
+  --border:rgba(255,255,255,.06);
+  --mono:ui-monospace,Menlo,Monaco,monospace;
+  --ui:Inter,system-ui,Segoe UI,Roboto,Arial;
+}
+
+/* Light */
+body.light{
+  --bg:#f7fafc;
+  --surface:linear-gradient(180deg,#fff,#f3f6f9);
+  --muted:#6b7280;
+  --card-bg:#fff;
+  --editor-bg:#fff;
+  --preview-bg:#fff;
+  --accent:#6d28d9;
+  --accent-2:#0891b2;
+  --text:#0f1724;
+  --muted-2:#475569;
+  --shadow:0 8px 30px rgba(15,23,36,.06);
+  --border:rgba(2,6,23,.06);
+}
+
+*{box-sizing:border-box}
+
+html,body{
+  margin:0;
+  min-height:100%;
+  padding:28px;
+  font-family:var(--ui);
+  background:var(--surface);
+  color:var(--text);
+}
+
+/* =============================
+   LAYOUT
+============================= */
+
+.wrap{
+  max-width:1100px;
+  margin:auto;
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:20px;
+}
+
+/* Fullscreen layout */
+.wrap.fullscreen{
+  grid-template-columns:1fr;
+  max-width:100%;
+}
+
+.wrap.fullscreen .card:first-child{
+  display:none;
+}
+
+.wrap.fullscreen .preview-card{
+  width:100%;
+  height:calc(100vh - 100px);
+}
+
+header{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  margin-bottom:18px;
+}
+
+.title{
+  text-align:center;
+  flex:1;
+}
+
+h1{margin:0;font-size:18px}
+
+.small{font-size:13px;color:var(--muted)}
+
+.card{
+  background:var(--card-bg);
+  border-radius:var(--radius);
+  padding:16px;
+  box-shadow:var(--shadow);
+  border:1px solid var(--border);
+}
+
+/* =============================
+   EDITOR
+============================= */
+
+.editor-header{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  margin-bottom:10px;
+}
+
+.editor-heading{
+  margin:0;
+  font-size:15px;
+}
+
+#editor{
+  min-height:360px;
+  padding:18px;
+  border-radius:10px;
+  background:var(--editor-bg);
+  border:1px solid var(--border);
+  outline:none;
+  line-height:1.55;
+}
+
+#editor:focus{
+  box-shadow:0 0 0 3px rgba(124,58,237,.15);
+}
+
+/* =============================
+   PREVIEW
+============================= */
+
+.preview-header{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  margin-bottom:10px;
+}
+
+.preview-title{
+  margin:0;
+  font-size:15px;
+}
+
+.preview-wrap{
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+}
+
+#preview{
+  min-height:320px;
+  padding:16px;
+  border-radius:10px;
+  background:var(--preview-bg);
+  font-family:var(--mono);
+  font-size:13px;
+  white-space:pre-wrap;
+  border:1px solid var(--border);
+  overflow:auto;
+  flex:1;
+}
+
+/* =============================
+   BUTTONS
+============================= */
+
+.btn{
+  padding:7px 12px;
+  border-radius:8px;
+  border:1px solid var(--border);
+  background:transparent;
+  color:var(--text);
+  cursor:pointer;
+  font-weight:600;
+  font-size:13px;
+}
+
+.btn:hover{
+  opacity:.9;
+}
+
+#copyBtn{
+  background:linear-gradient(90deg,var(--accent),var(--accent-2));
+  color:#fff;
+  border:none;
+}
+
+#themeBtn{
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+
+#themeBtn .dot{
+  width:10px;
+  height:10px;
+  border-radius:50%;
+  background:var(--accent);
+}
+
+#clearBtn{
+  background:rgba(255,255,255,.05);
+}
+
+#fullscreenBtn{
+  background:rgba(255,255,255,.05);
+  display:flex;
+  align-items:center;
+  gap:6px;
+}
+
+#fullscreenBtn svg{
+  width:14px;
+  height:14px;
+}
+
+/* =============================
+   RESPONSIVE
+============================= */
+
+@media(max-width:980px){
+  .wrap{grid-template-columns:1fr}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+
+  <div class="title">
+    <h1>Rich Text → Markdown</h1>
+    <div class="small">Excel • Word • PDF • Website • ChatGPT</div>
+  </div>
+
+  <div style="display:flex;gap:10px">
+
+    <button id="themeBtn" class="btn">
+      <span class="dot"></span>
+      Theme
+    </button>
+
+    <button id="copyBtn" class="btn">Copy</button>
+
+  </div>
+
+</header>
+
+
+<main class="wrap" id="mainWrap">
+
+<section class="card">
+
+  <!-- Editor Header with Clear Button -->
+  <div class="editor-header">
+
+    <h3 class="editor-heading">Paste Here</h3>
+
+    <button id="clearBtn" class="btn" title="Clear editor">
+      Clear
+    </button>
+
+  </div>
+
+  <div id="editor" contenteditable="true"></div>
+
+  <div class="small" style="text-align:center;margin-top:8px">
+    Auto converts
+  </div>
+
+</section>
+
+
+<aside class="card preview-card">
+
+  <div class="preview-header">
+
+    <h3 class="preview-title">Markdown Preview</h3>
+
+    <button id="fullscreenBtn" class="btn" title="Toggle fullscreen">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+      </svg>
+      <span>Fullscreen</span>
+    </button>
+
+  </div>
+
+  <pre id="preview"></pre>
+
+</aside>
+
+</main>
+
+
+<script>
+
+/* =============================
+   TURNDOWN
+============================= */
+
+const turndownService=new TurndownService({
+  codeBlockStyle:"fenced"
+});
+
+// Disable HR
+turndownService.addRule("noHr",{
+  filter:["hr"],
+  replacement:()=> ""
+});
+
+
+/* =============================
+   CODE BLOCK
+============================= */
+
+turndownService.addRule("preCode",{
+
+  filter:n=>n.nodeName==="PRE",
+
+  replacement:(c,n)=>{
+
+    return "\n\n```\n"+
+      (n.textContent||"").replace(/\n+$/,"")+
+      "\n```\n\n";
+  }
+});
+
+
+/* =============================
+   TABLE FIX
+============================= */
+
+turndownService.addRule("table",{
+
+  filter:n=>n.nodeName==="TABLE",
+
+  replacement:(c,node)=>{
+
+    node.querySelectorAll("colgroup,col")
+        .forEach(n=>n.remove());
+
+    let rows=[...node.querySelectorAll("tr")];
+
+    if(!rows.length) return "";
+
+    while(rows.length){
+
+      const cells=[...rows[0].querySelectorAll("td,th")];
+
+      if(cells.every(c=>!c.textContent.trim())){
+        rows.shift();
+      }else break;
+    }
+
+    if(!rows.length) return "";
+
+    let table=rows.map(tr=>
+      [...tr.querySelectorAll("td,th")].map(cell=>
+
+        turndownService
+          .turndown(cell.innerHTML||"")
+          .replace(/\|/g,"\\|")
+          .replace(/\s+/g," ")
+          .trim()
+      )
+    );
+
+    table=table.filter(r=>r.some(c=>c));
+
+    if(!table.length) return "";
+
+    let headerIndex=0;
+
+    for(let i=0;i<table.length;i++){
+      if(table[i].some(c=>c)){
+        headerIndex=i;
+        break;
+      }
+    }
+
+    const cols=Math.max(...table.map(r=>r.length));
+
+    table=table.map(r=>{
+      while(r.length<cols) r.push("");
+      return r.slice(0,cols);
+    });
+
+    for(let i=cols-1;i>=0;i--){
+      if(table.every(r=>!r[i])){
+        table.forEach(r=>r.splice(i,1));
+      }
+    }
+
+    const hasTH=
+      rows[headerIndex]
+        .querySelectorAll("th").length>0;
+
+    let head,body;
+
+    if(hasTH||headerIndex===0){
+      head=table[headerIndex];
+      body=table.slice(headerIndex+1);
+    }else{
+      head=table[headerIndex].map(()=> "");
+      body=table.slice(headerIndex);
+    }
+
+    const sep=head.map(()=> "---");
+
+    const out=[];
+
+    out.push("| "+head.join(" | ")+" |");
+    out.push("| "+sep.join(" | ")+" |");
+
+    body.forEach(r=>{
+      out.push("| "+r.join(" | ")+" |");
+    });
+
+    return "\n\n"+out.join("\n")+"\n\n";
+  }
+});
+
+
+/* =============================
+   CORE
+============================= */
+
+const editor=document.getElementById("editor");
+const preview=document.getElementById("preview");
+const copyBtn=document.getElementById("copyBtn");
+const clearBtn=document.getElementById("clearBtn");
+const themeBtn=document.getElementById("themeBtn");
+const fullscreenBtn=document.getElementById("fullscreenBtn");
+const mainWrap=document.getElementById("mainWrap");
+const bodyEl=document.body;
+
+
+/* =============================
+   THEME
+============================= */
+
+function applyTheme(isLight){
+
+  if(isLight){
+    bodyEl.classList.add("light");
+    themeBtn.querySelector(".dot").style.background=
+      "var(--accent-2)";
+  }else{
+    bodyEl.classList.remove("light");
+    themeBtn.querySelector(".dot").style.background=
+      "var(--accent)";
+  }
+}
+
+function initTheme(){
+
+  try{
+    const saved=localStorage.getItem("rtm_theme");
+    applyTheme(saved==="light");
+  }catch{
+    applyTheme(false);
+  }
+}
+
+initTheme();
+
+
+themeBtn.onclick=()=>{
+
+  const isLight=bodyEl.classList.contains("light");
+
+  const next=!isLight;
+
+  applyTheme(next);
+
+  try{
+    localStorage.setItem(
+      "rtm_theme",
+      next?"light":"dark"
+    );
+  }catch{}
+};
+
+
+/* =============================
+   CONVERT
+============================= */
+
+function convert(){
+
+  const clone=editor.cloneNode(true);
+
+  clone.querySelectorAll("[contenteditable]")
+       .forEach(n=>n.removeAttribute("contenteditable"));
+
+  let md=turndownService.turndown(clone.innerHTML);
+
+  md=md.replace(/\n{3,}/g,"\n\n").trim();
+
+  md=md.replace(/^-{15,}$/gm,"");
+
+  preview.textContent=md;
+
+  return md;
+}
+
+
+function debounce(fn,t){
+
+  let id;
+
+  return(...a)=>{
+    clearTimeout(id);
+    id=setTimeout(()=>fn(...a),t);
+  };
+}
+
+
+editor.addEventListener("input",
+  debounce(convert,200)
+);
+
+
+/* =============================
+   CLEAR BUTTON (INSTANT)
+============================= */
+
+clearBtn.addEventListener("click",()=>{
+
+  editor.innerHTML="";
+  preview.textContent="";
+  editor.focus();
+});
+
+/* =============================
+   PASTE HANDLER
+============================= */
+
+editor.addEventListener("paste",e=>{
+
+  if(e.shiftKey) return;
+
+  e.preventDefault();
+
+  const d=e.clipboardData;
+
+  const html=d.getData("text/html");
+  const text=d.getData("text/plain");
+
+  if(html){
+
+    const div=document.createElement("div");
+
+    div.innerHTML=html;
+
+    div.querySelectorAll(
+      "script,style,meta,link,hr"
+    ).forEach(n=>n.remove());
+
+    const r=window.getSelection().getRangeAt(0);
+
+    const f=document.createDocumentFragment();
+
+    while(div.firstChild){
+      f.appendChild(div.firstChild);
+    }
+
+    r.deleteContents();
+    r.insertNode(f);
+
+  }else{
+    document.execCommand("insertText",false,text);
+  }
+
+  setTimeout(convert,30);
+});
+
+
+/* =============================
+   COPY
+============================= */
+
+copyBtn.onclick=async()=>{
+
+  const md=convert();
+
+  try{
+
+    await navigator.clipboard.writeText(md);
+
+    copyBtn.textContent="Copied ✓";
+
+  }catch{
+
+    const ta=document.createElement("textarea");
+
+    ta.value=md;
+
+    document.body.appendChild(ta);
+
+    ta.select();
+
+    document.execCommand("copy");
+
+    ta.remove();
+
+    copyBtn.textContent="Copied ✓";
+  }
+
+  setTimeout(()=>{
+    copyBtn.textContent="Copy";
+  },1200);
+};
+
+
+/* =============================
+   FULLSCREEN
+============================= */
+
+let isFullscreen=false;
+
+fullscreenBtn.addEventListener("click",()=>{
+
+  isFullscreen=!isFullscreen;
+
+  if(isFullscreen){
+    mainWrap.classList.add("fullscreen");
+    fullscreenBtn.innerHTML=`
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M4 14h6m0 0v6m0-6L3 21M20 10h-6m0 0V4m0 6l7-7"/>
+      </svg>
+      <span>Exit</span>
+    `;
+  }else{
+    mainWrap.classList.remove("fullscreen");
+    fullscreenBtn.innerHTML=`
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+      </svg>
+      <span>Fullscreen</span>
+    `;
+  }
+});
+
+
+convert();
+
+</script>
+
+</body>
+</html>
